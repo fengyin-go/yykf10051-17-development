@@ -37,6 +37,9 @@
       <button class="btn ghost" data-testid="reset" type="button" @click="resetFilters">重置条件</button>
     </form>
 
+    <CoreSplitPanel v-if="meta.key === 'core'" @changed="reload" />
+    <MaterialReceiptPanel v-if="meta.key === 'material'" @changed="reload" />
+
     <div class="table-scroll"><table class="data-table">
       <thead>
         <tr>
@@ -104,6 +107,8 @@ import {
   runAction as applyAction,
 } from '@/api/backend-service'
 import type { EntryRow } from '@/data/types'
+import CoreSplitPanel from '@/views/split/CoreSplitPanel.vue'
+import MaterialReceiptPanel from '@/views/split/MaterialReceiptPanel.vue'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)

@@ -71,6 +71,33 @@ npm run dev
 | 完工验收 | `accept` | 完工验收 | 验收编号、养护方案、验收日期 |
 | 费用台账 | `budget` | 费用台账 | 台账编号、费用类别、发生金额 |
 
+## 芯样批量分样（送检 + 留样同批）
+
+芯样采集新增「同一转运批次同时安排送检与留样」的批量分样能力，分样结果逐根回写到
+材料取样待收清单，实验室按分样交接回执逐个子样确认实收。
+
+- 领域服务：`backend/app/services/split.py`（`CoreSplitService`），路由：`backend/app/routers/split.py`。
+- 子样以 `material` 集合中 `记录类别 == "芯样子样"` 的行落地，携带稳定 `子样编号`、
+  `身份键=(批次号, 上游芯样编号, 用途)`、上游芯样编号、需求/安排/交接/实收长度、
+  交接回执号、接收编号、待复核差额、待补采长度与生命周期状态。
+- 不变量：
+  - 同 `批次号` 重复提交按身份键 upsert，不新增子样；已接收子样的 `子样编号`/`接收编号` 冻结；
+  - 每根芯样已交接长度合计 ≤ `实测长度`，超容量的交接被拒绝（`CAPACITY_EXCEEDED`），
+    可将该用途延后并登记 `待补采长度` 与数量依据；
+  - 已收长度（`实收长度`）与待复核差额（`交接长度 - 实收长度`）分别记账、分别核对。
+- 主要接口（均返回 `{ok, message, ...}`，业务拒绝为 HTTP 200 + `ok:false`）：
+  - `POST /api/core/split/submit` 报送/幂等重提批次（`{批次号, 提交人, items:[{芯样编号,用途,需求长度,安排长度,实测长度}]}`）
+  - `GET  /api/core/split/overview` 批次、子样台账与逐芯样长度核对
+  - `GET  /api/core/split/batches/{ref}`、`GET /api/core/split/subsamples`
+  - `POST /api/core/split/subsamples/{id}/handover` 形成交接回执（body 可带 `长度`、`策略=partial`）
+  - `POST /api/core/split/subsamples/{id}/receive` 实验室确认接收（body 可带 `实收长度`）
+  - `POST /api/core/split/subsamples/{id}/defer` 延后并登记待补采
+  - `POST /api/core/measure` 更正芯样实测长度（如 C12 由 100 更正为 90）
+- 前端：`芯样采集` 页的 `CoreSplitPanel`（办事员报送/重提/核对）与 `材料取样` 页的
+  `MaterialReceiptPanel`（实验室交接/接收/延后），共享 `components/SubsampleActions.vue`。
+- 验收脚本式测试：`backend/tests/test_core_split.py`（含 C11/C12 90mm 双顺序、幂等、
+  编号稳定、差额核对与 HTTP 用例）。
+
 ## 约定
 
 - 全部模块共享`frontend/src/views/WorkbenchView.vue|tsx`和一套资源路由。
